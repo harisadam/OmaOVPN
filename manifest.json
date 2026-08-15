@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "aac.openvpn",
+  "name": "OmaOVPN",
+  "version": "0.1.0",
+  "author": "Adam Haris",
+  "license": "MIT",
+  "description": "Switch OpenVPN profiles on and off from the Omarchy bar, backed by openvpn3.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "OmaOVPN",
+    "description": "Connect and disconnect OpenVPN profiles from a watched folder.",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "configDir": "~/.config/omarchy/openvpn",
+      "refreshIntervalSec": 5
+    },
+    "schema": [
+      {
+        "key": "configDir",
+        "type": "string",
+        "label": "Config folder",
+        "defaultValue": "~/.config/omarchy/openvpn"
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 2,
+        "max": 60,
+        "step": 1,
+        "defaultValue": 5
+      }
+    ]
+  }
+}

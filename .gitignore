@@ -1,0 +1,4 @@
+*.ovpn
+__pycache__/
+.superpowers/
+docs/
