@@ -651,6 +651,20 @@ class RememberAuthTest(unittest.TestCase):
 
         ovpn3ctl.save_auth_flags({"alpha": self.sha})  # must not raise
 
+    def test_a_deleted_profile_is_pruned(self):
+        ovpn3ctl.save_auth_flags({"alpha": self.sha, "gone": "deadbeef"})
+
+        ovpn3ctl.prune_auth_flags(["alpha"])
+
+        self.assertEqual({"alpha": self.sha}, ovpn3ctl.load_auth_flags())
+
+    def test_pruning_nothing_leaves_the_store_alone(self):
+        ovpn3ctl.save_auth_flags({"alpha": self.sha})
+
+        ovpn3ctl.prune_auth_flags(["alpha"])
+
+        self.assertEqual({"alpha": self.sha}, ovpn3ctl.load_auth_flags())
+
 
 if __name__ == "__main__":
     unittest.main()

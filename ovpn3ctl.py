@@ -541,6 +541,14 @@ def remember_auth(name, dirpath, result):
     save_auth_flags(flags)
 
 
+def prune_auth_flags(names):
+    """Forget profiles whose .ovpn file is no longer in the folder."""
+    flags = load_auth_flags()
+    kept = {n: sha for n, sha in flags.items() if n in set(names)}
+    if kept != flags:
+        save_auth_flags(kept)
+
+
 def main(argv):
     import argparse
     parser = argparse.ArgumentParser(prog="ovpn3ctl", add_help=True)
@@ -564,7 +572,13 @@ def main(argv):
         with _Lock():
             o3 = Ovpn3Dbus()
             if args.command == "sync":
-                payload = sync(o3, scan_dir(args.dir))
+                entries = scan_dir(args.dir)
+                payload = sync(o3, entries)
+                # A stale flag never matches once the file is gone, so it is
+                # harmless — but sync is the one place that already knows the
+                # folder's whole contents, so it is where the memory gets
+                # pruned rather than growing for the life of the install.
+                prune_auth_flags([e.name for e in entries])
                 payload["ok"] = True
                 return emit(payload)
             if args.command == "connect":

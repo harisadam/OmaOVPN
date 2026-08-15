@@ -2,6 +2,8 @@
 
 OmaOVPN switches OpenVPN profiles on and off from the Omarchy bar, backed by openvpn3.
 
+![OmaOVPN panel showing a connected profile in the Omarchy bar](assets/screenshot.png)
+
 ## Requirements
 
 This plugin requires:
