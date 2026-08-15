@@ -30,6 +30,11 @@ Panel {
   readonly property string hero: service && service.available
     ? Model.heroText({ ok: true, active: service.activeName, configs: configs })
     : "openvpn3 not available"
+  // Traffic goes on the hero's own second line rather than into the title,
+  // which is a single elided row and used to cut the counters mid-number.
+  readonly property string heroMeta: service && service.available
+    ? Model.heroMeta({ ok: true, active: service.activeName, configs: configs })
+    : ""
 
   function clampCursor() {
     if (configs.length === 0) { cursorIndex = 0; return }
@@ -112,6 +117,7 @@ Panel {
       PanelHero {
         Layout.fillWidth: true
         title: root.hero
+        meta: root.heroMeta
         foreground: root.foreground
         fontFamily: root.fontFamily
       }

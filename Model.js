@@ -97,20 +97,30 @@ function configByName(payload, name) {
   return null
 }
 
+// The hero is one elided line, so everything it carries competes for the same
+// width. Traffic counters are the part that loses: they are the longest, the
+// least stable, and the least useful truncated ("↓29.…" tells you nothing).
+// heroText is therefore the identity — state and name — and heroMeta is the
+// traffic, rendered on PanelHero's own second line where it has the full
+// width to itself.
 function heroText(payload) {
   if (!payload || !payload.active) return "Disconnected"
   var cfg = configByName(payload, payload.active)
   if (!cfg) return "Disconnected"
-  var parts = [stateLabel(cfg.state, cfg.needsCredentials), cfg.name]
-  if (cfg.state === "connected") {
-    parts.push("↓" + formatBytes(cfg.bytesIn) + " ↑" + formatBytes(cfg.bytesOut))
-  }
-  return parts.join(" · ")
+  return stateLabel(cfg.state, cfg.needsCredentials) + " · " + cfg.name
+}
+
+function heroMeta(payload) {
+  if (!payload || !payload.active) return ""
+  var cfg = configByName(payload, payload.active)
+  if (!cfg || cfg.state !== "connected") return ""
+  return "↓" + formatBytes(cfg.bytesIn) + " · ↑" + formatBytes(cfg.bytesOut)
 }
 
 if (typeof module !== "undefined") {
   module.exports = { parseStatus: parseStatus, parseSync: parseSync,
                      stateLabel: stateLabel,
                      formatBytes: formatBytes, formatDuration: formatDuration,
-                     configByName: configByName, heroText: heroText }
+                     configByName: configByName, heroText: heroText,
+                     heroMeta: heroMeta }
 }

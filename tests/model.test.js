@@ -79,13 +79,32 @@ test("formatDuration is compact", () => {
   assert.strictEqual(Model.formatDuration(3700), "1h 1m")
 })
 
-test("heroText describes the connected config", () => {
-  const hero = Model.heroText({
-    ok: true, active: "alpha",
-    configs: [{ name: "alpha", state: "connected", since: 0, bytesIn: 2048, bytesOut: 1024 }]
-  })
+const connectedPayload = {
+  ok: true, active: "alpha",
+  configs: [{ name: "alpha", state: "connected", since: 0, bytesIn: 2048, bytesOut: 1024 }]
+}
+
+test("heroText names the connected config without its traffic", () => {
+  // The title is one elided line. Traffic lives in heroMeta so a long
+  // profile name can never cut the counters mid-number.
+  const hero = Model.heroText(connectedPayload)
   assert.ok(hero.includes("alpha"))
-  assert.ok(hero.includes("2.0 KB"))
+  assert.ok(hero.includes("Connected"))
+  assert.ok(!hero.includes("KB"))
+})
+
+test("heroMeta carries the traffic counters", () => {
+  const meta = Model.heroMeta(connectedPayload)
+  assert.ok(meta.includes("2.0 KB"))
+  assert.ok(meta.includes("1.0 KB"))
+})
+
+test("heroMeta is empty unless a tunnel is actually up", () => {
+  assert.strictEqual(Model.heroMeta({ ok: true, active: null, configs: [] }), "")
+  assert.strictEqual(Model.heroMeta({
+    ok: true, active: "alpha",
+    configs: [{ name: "alpha", state: "connecting", bytesIn: 5, bytesOut: 5 }]
+  }), "")
 })
 
 test("heroText says Disconnected when nothing is up", () => {
