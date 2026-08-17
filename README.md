@@ -96,7 +96,12 @@ The watched folder is the source of truth for which profiles should exist. The p
 ### Profile Support
 
 - **Certificate-only profiles** - Fully supported
-- **Credential-requiring profiles** - Flagged and reported rather than prompted for credentials; half-started sessions are torn down
+- **Browser sign-in (web auth / SSO) profiles** - Supported. When the server
+  asks for a web authentication, the plugin opens the sign-in URL in your
+  browser and leaves the session running; the row shows "Sign in in browser…"
+  and turns to Connected on its own once you finish. If no browser can be
+  opened, the URL is reported so you can visit it yourself.
+- **Username/password profiles** - Flagged and reported rather than prompted for credentials; half-started sessions are torn down
 
 ### Tunnels
 

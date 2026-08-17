@@ -160,7 +160,8 @@ Panel {
           readonly property string rowError: String(modelData.error || "")
 
           Text {
-            text: row.rowError !== "" ? row.rowError : Model.stateLabel(row.rowState, row.blocked)
+            text: row.rowError !== "" ? row.rowError
+              : Model.stateLabel(row.rowState, row.blocked, row.modelData.webAuth === true)
             color: row.rowError !== "" || row.rowState === "error" || row.blocked
               ? root.urgent : root.dim
             font.family: root.fontFamily

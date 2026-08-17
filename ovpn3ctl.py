@@ -146,6 +146,12 @@ class SessionStatus:
     state: str
     message: str = ""
     needs_credentials: bool = False
+    # Set only for the web-authentication handshake (openvpn3's
+    # SESS_AUTH_URL): the server wants the sign-in completed in a browser
+    # rather than at a prompt, and hands us the URL to open. This is a
+    # different thing from needs_credentials — nothing is being asked *of
+    # the widget*, so it is answerable rather than a dead end.
+    auth_url: str = ""
     bytes_in: int = 0
     bytes_out: int = 0
     since: int = 0
@@ -199,6 +205,10 @@ def status(o3, dirpath, auth_flags=None):
             # unreadable file (sha "") from matching a stored empty string.
             "needsCredentials": (bool(st.needs_credentials) if st
                                  else bool(e.sha) and flags.get(e.name) == e.sha),
+            # A browser sign-in is in flight. The row stays in the
+            # "connecting" state — it is one — but the label wants to say
+            # what it is actually waiting for.
+            "webAuth": bool(st.auth_url) if st else False,
             "statusText": st.message if st else "",
             "bytesIn": st.bytes_in if st else 0,
             "bytesOut": st.bytes_out if st else 0,
@@ -214,7 +224,26 @@ def status(o3, dirpath, auth_flags=None):
     }
 
 
-def connect(o3, name, timeout=25.0, sleep=time.sleep, clock=time.monotonic):
+def open_in_browser(url):
+    """Hand a web-authentication URL to the desktop's browser.
+
+    Fire and forget: xdg-open hands off to a browser that can take seconds to
+    appear, and the helper must not sit behind it. Only the launch is
+    reported — False means nothing was started at all, so the caller can put
+    the URL in front of the user itself.
+    """
+    import subprocess
+    try:
+        subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def connect(o3, name, timeout=25.0, sleep=time.sleep, clock=time.monotonic,
+            open_url=open_in_browser):
     names = [c.name for c in o3.list_configs()]
     if name not in names:
         return {"ok": False, "state": "error",
@@ -231,6 +260,22 @@ def connect(o3, name, timeout=25.0, sleep=time.sleep, clock=time.monotonic):
     deadline = clock() + timeout
     while True:
         st = o3.session_status(session.id)
+        if st.auth_url:
+            # The tunnel is mid-handshake and waiting on a browser sign-in
+            # that only the person at the keyboard can finish. Open it and
+            # get out of the way: the session stays up, and the poll that
+            # runs every few seconds reports it connected once the sign-in
+            # lands. Blocking here instead would tie the connect to how fast
+            # someone types their password, and both watchdogs — the
+            # helper's own deadline and the panel's 45s one — would fire
+            # long before an SSO round trip with a second factor is done.
+            if open_url(st.auth_url):
+                return {"ok": True, "state": "connecting", "webAuth": True,
+                        "authUrl": st.auth_url}
+            return {"ok": False, "state": "connecting", "webAuth": True,
+                    "authUrl": st.auth_url,
+                    "error": "'%s' needs a browser sign-in and no browser "
+                             "could be opened — visit %s" % (name, st.auth_url)}
         if st.needs_credentials or st.state == "auth-required":
             o3.disconnect_session(session.id)
             return {"ok": False, "state": "auth-required", "needsCredentials": True,
@@ -427,14 +472,24 @@ class Ovpn3Dbus:
 
         minor = raw.get("minor")
         message = str(raw.get("message") or "")
-        needs = bool(self._input_slots(session)) or minor in (
+        # SESS_AUTH_URL carries the sign-in URL as its message and nothing in
+        # the input queue — the server is asking the *user's browser* for the
+        # authentication, not asking us for a secret. Verified live against a
+        # CloudConnexa profile (openvpn3 v27.1): the session sits on
+        # SESS_AUTH_URL with FetchUserInputSlots() empty until the browser
+        # flow completes, then connects on its own. So it is checked first
+        # and never folded into needs_credentials, which is the widget's
+        # "there is nothing I can do here" verdict.
+        auth_url = message if minor == StatusMinor.SESS_AUTH_URL else ""
+        needs = not auth_url and (bool(self._input_slots(session)) or minor in (
             StatusMinor.SESS_AUTH_USERPASS,
             StatusMinor.SESS_AUTH_CHALLENGE,
-            StatusMinor.SESS_AUTH_URL,
             StatusMinor.CFG_REQUIRE_USER,
-        )
+        ))
         if needs:
             state = "auth-required"
+        elif auth_url:
+            state = "connecting"
         elif minor == StatusMinor.CONN_CONNECTED:
             state = "connected"
         elif minor in (StatusMinor.CONN_FAILED, StatusMinor.CONN_AUTH_FAILED,
@@ -453,6 +508,7 @@ class Ovpn3Dbus:
             pass
         return SessionStatus(
             state=state, message=message, needs_credentials=needs,
+            auth_url=auth_url,
             bytes_in=int(stats.get("BYTES_IN", 0)),
             bytes_out=int(stats.get("BYTES_OUT", 0)),
             since=0,

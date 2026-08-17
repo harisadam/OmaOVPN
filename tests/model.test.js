@@ -67,6 +67,13 @@ test("stateLabel names each state", () => {
   assert.strictEqual(Model.stateLabel("auth-required", true), "Needs credentials")
 })
 
+test("stateLabel says what a browser sign-in is waiting for", () => {
+  assert.strictEqual(Model.stateLabel("connecting", false, true), "Sign in in browser…")
+  // A profile that genuinely cannot be connected still says so first.
+  assert.strictEqual(Model.stateLabel("auth-required", true, true), "Needs credentials")
+  assert.strictEqual(Model.stateLabel("connected", false, false), "Connected")
+})
+
 test("formatBytes is human readable", () => {
   assert.strictEqual(Model.formatBytes(0), "0 B")
   assert.strictEqual(Model.formatBytes(2048), "2.0 KB")

@@ -62,8 +62,11 @@ function parseSync(raw) {
   return out
 }
 
-function stateLabel(state, needsCredentials) {
+function stateLabel(state, needsCredentials, webAuth) {
   if (needsCredentials === true || state === "auth-required") return "Needs credentials"
+  // Still a "connecting" row — but one that is waiting on a person, not on
+  // the network, and says so rather than looking hung.
+  if (webAuth === true) return "Sign in in browser…"
   if (state === "connected") return "Connected"
   if (state === "connecting") return "Connecting…"
   if (state === "error") return "Failed"
@@ -107,7 +110,7 @@ function heroText(payload) {
   if (!payload || !payload.active) return "Disconnected"
   var cfg = configByName(payload, payload.active)
   if (!cfg) return "Disconnected"
-  return stateLabel(cfg.state, cfg.needsCredentials) + " · " + cfg.name
+  return stateLabel(cfg.state, cfg.needsCredentials, cfg.webAuth) + " · " + cfg.name
 }
 
 function heroMeta(payload) {

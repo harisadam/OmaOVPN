@@ -241,10 +241,15 @@ class SyncTest(unittest.TestCase):
         self.assertIn("parse error", result["failed"][0]["error"])
 
 
+AUTH_URL = "https://vpn.example.com/connect?a=webauth&s=token"
+
+
 def make_status(state="connected", message="Client connected",
-                needs_credentials=False, bytes_in=0, bytes_out=0, since=0):
+                needs_credentials=False, auth_url="", bytes_in=0, bytes_out=0,
+                since=0):
     return ovpn3ctl.SessionStatus(state=state, message=message,
                                   needs_credentials=needs_credentials,
+                                  auth_url=auth_url,
                                   bytes_in=bytes_in, bytes_out=bytes_out,
                                   since=since)
 
@@ -319,6 +324,25 @@ class StatusTest(unittest.TestCase):
         self.assertEqual("auth-required", alpha["state"])
         self.assertTrue(alpha["needsCredentials"])
 
+    def test_a_browser_sign_in_is_flagged_without_blocking_the_row(self):
+        # The panel refuses to act on a row it considers blocked, so a
+        # web-auth handshake reported as needsCredentials would leave the
+        # profile permanently unclickable — the exact failure this supports.
+        o3 = StatusFake(configs={"alpha": "x"}, sessions={"alpha": "/s/1"},
+                        statuses={"/s/1": make_status(state="connecting",
+                                                      auth_url=AUTH_URL)})
+
+        alpha = ovpn3ctl.status(o3, self.dir)["configs"][0]
+
+        self.assertEqual("connecting", alpha["state"])
+        self.assertTrue(alpha["webAuth"])
+        self.assertFalse(alpha["needsCredentials"])
+
+    def test_a_session_with_no_sign_in_pending_is_not_flagged(self):
+        o3 = StatusFake(configs={"alpha": "x"}, sessions={"alpha": "/s/1"})
+
+        self.assertFalse(ovpn3ctl.status(o3, self.dir)["configs"][0]["webAuth"])
+
     def test_a_transient_query_error_is_reported_as_error_not_off(self):
         # The adapter's "query-error" is internal to connect()'s retry loop
         # (a status-query glitch, not a confirmed state) and must never
@@ -373,6 +397,9 @@ class ConnectFake(StatusFake):
         if state == "auth-required":
             return make_status(state=state, needs_credentials=True,
                                message="user credentials required")
+        if state == "web-auth":
+            return make_status(state="connecting", auth_url=AUTH_URL,
+                               message=AUTH_URL)
         if state == "error":
             return make_status(state=state, message="connection failed")
         return make_status(state=state)
@@ -429,6 +456,44 @@ class ConnectTest(unittest.TestCase):
         self.assertTrue(result["needsCredentials"])
         self.assertIn(("disconnect", "/s/new"), o3.calls)
         self.assertEqual({}, o3.sessions)
+
+    def test_browser_sign_in_opens_the_url_and_leaves_the_session_up(self):
+        o3 = ConnectFake(configs={"alpha": "x"}, script=["web-auth"])
+        c = FrozenClock()
+        opened = []
+
+        result = ovpn3ctl.connect(o3, "alpha", sleep=c.sleep, clock=c.now,
+                                  open_url=lambda url: opened.append(url) or True)
+
+        self.assertEqual([AUTH_URL], opened)
+        self.assertTrue(result["ok"])
+        self.assertEqual("connecting", result["state"])
+        self.assertTrue(result["webAuth"])
+        # Tearing it down here would cancel the very handshake the browser
+        # was just sent to finish.
+        self.assertEqual({"alpha": "/s/new"}, o3.sessions)
+
+    def test_browser_sign_in_returns_before_the_deadline_can_expire(self):
+        # The sign-in happens at human speed; waiting for it would outlive
+        # both the helper's deadline and the panel's watchdog.
+        o3 = ConnectFake(configs={"alpha": "x"}, script=["web-auth"])
+        c = FrozenClock()
+
+        ovpn3ctl.connect(o3, "alpha", timeout=25.0, sleep=c.sleep, clock=c.now,
+                         open_url=lambda url: True)
+
+        self.assertLess(c.t, 25.0)
+
+    def test_browser_sign_in_hands_over_the_url_when_nothing_opens(self):
+        o3 = ConnectFake(configs={"alpha": "x"}, script=["web-auth"])
+        c = FrozenClock()
+
+        result = ovpn3ctl.connect(o3, "alpha", sleep=c.sleep, clock=c.now,
+                                  open_url=lambda url: False)
+
+        self.assertFalse(result["ok"])
+        self.assertIn(AUTH_URL, result["error"])
+        self.assertEqual({"alpha": "/s/new"}, o3.sessions)
 
     def test_failure_tears_the_session_down(self):
         o3 = ConnectFake(configs={"alpha": "x"}, script=["error"])
@@ -622,6 +687,19 @@ class RememberAuthTest(unittest.TestCase):
 
         ovpn3ctl.remember_auth("alpha", self.dir, {"ok": True,
                                                    "state": "connected"})
+
+        self.assertEqual({}, ovpn3ctl.load_auth_flags())
+
+    def test_a_browser_sign_in_retires_a_flag_left_by_an_older_build(self):
+        # A version that read every auth request as "credentials" flagged
+        # web-auth profiles too, and the panel refuses to act on a flagged
+        # row — so the flag has to clear itself, or the profile stays
+        # unclickable forever and the fix never gets a chance to run.
+        ovpn3ctl.save_auth_flags({"alpha": self.sha})
+
+        ovpn3ctl.remember_auth("alpha", self.dir, {"ok": True,
+                                                   "state": "connecting",
+                                                   "webAuth": True})
 
         self.assertEqual({}, ovpn3ctl.load_auth_flags())
 
